@@ -1,0 +1,2 @@
+-keep class ru.eyebreak202020.app.alarm.** { *; }
+-keep enum ru.eyebreak202020.app.model.** { *; }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">20-20-20 — Перерыв для глаз</string>
+    <string name="notification_channel_name">Напоминания 20-20-20</string>
+    <string name="notification_channel_desc">Периодические напоминания о перерыве для глаз каждые 20 минут</string>
+    <string name="notification_title">Перерыв для глаз — 20-20-20</string>
+    <string name="notification_body">Посмотрите на объект на расстоянии не менее 6 метров в течение 20 секунд.</string>
+    <string name="notification_action_timer">Таймер 20 сек</string>
+</resources>
