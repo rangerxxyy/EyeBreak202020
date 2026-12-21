@@ -30,6 +30,7 @@ object ScheduleCalculator {
     ): ZonedDateTime? {
         if (!settings.masterEnabled) return null
 
+        val intervalMinutes = settings.intervalMinutes.coerceAtLeast(5).toLong()
         val nowZdt = ZonedDateTime.ofInstant(nowInstant, zoneId)
         val today = nowZdt.toLocalDate()
         val pauseInstant = settings.pauseUntilMillis?.let { Instant.ofEpochMilli(it) }
@@ -39,7 +40,7 @@ object ScheduleCalculator {
             val checkDate = today.plusDays(dayOffset)
             val daySchedule = settings.schedules[checkDate.dayOfWeek] ?: continue
             if (!daySchedule.enabled) continue
-            if (daySchedule.endMinutes < daySchedule.startMinutes + INTERVAL_MINUTES) continue
+            if (daySchedule.endMinutes < daySchedule.startMinutes + intervalMinutes) continue
 
             val startTime = LocalTime.of(daySchedule.startHour, daySchedule.startMinute)
             val endTime = LocalTime.of(daySchedule.endHour, daySchedule.endMinute)
@@ -49,7 +50,7 @@ object ScheduleCalculator {
 
             var step = 1L
             while (true) {
-                val candidate = startZdt.plusMinutes(INTERVAL_MINUTES * step)
+                val candidate = startZdt.plusMinutes(intervalMinutes * step)
                 val candidateInstant = candidate.toInstant()
                 if (candidateInstant.isAfter(endInstant)) {
                     break
@@ -78,17 +79,18 @@ object ScheduleCalculator {
         if (!settings.masterEnabled) return false
         if (settings.isPausedAt(nowInstant.toEpochMilli())) return false
 
+        val intervalMinutes = settings.intervalMinutes.coerceAtLeast(5).toLong()
         val nowZdt = ZonedDateTime.ofInstant(nowInstant, zoneId)
         val today = nowZdt.toLocalDate()
         val daySchedule = settings.schedules[today.dayOfWeek] ?: return false
         if (!daySchedule.enabled) return false
-        if (daySchedule.endMinutes < daySchedule.startMinutes + INTERVAL_MINUTES) return false
+        if (daySchedule.endMinutes < daySchedule.startMinutes + intervalMinutes) return false
 
         val startTime = LocalTime.of(daySchedule.startHour, daySchedule.startMinute)
         val endTime = LocalTime.of(daySchedule.endHour, daySchedule.endMinute)
 
         val firstAllowed = ZonedDateTime.of(today, startTime, zoneId)
-            .plusMinutes(INTERVAL_MINUTES)
+            .plusMinutes(intervalMinutes)
             .minusSeconds(30)
             .toInstant()
         val lastAllowed = ZonedDateTime.of(today, endTime, zoneId)

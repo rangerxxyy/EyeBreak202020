@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,9 +19,11 @@ import ru.eyebreak202020.app.model.AppSettings
 import ru.eyebreak202020.app.model.DaySchedule
 import ru.eyebreak202020.app.model.SignalMode
 import ru.eyebreak202020.app.model.SoundOption
+import ru.eyebreak202020.app.model.ThemeMode
 import ru.eyebreak202020.app.model.VibrationOption
 import java.io.IOException
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     name = "eye_break_202020_settings"
@@ -36,6 +39,14 @@ class SettingsRepository(context: Context) {
         val SOUND_OPTION = stringPreferencesKey("sound_option")
         val VIBRATION_OPTION = stringPreferencesKey("vibration_option")
         val PAUSE_UNTIL_MILLIS = longPreferencesKey("pause_until_millis")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val INTERVAL_MINUTES = intPreferencesKey("interval_minutes")
+        val BREAK_DURATION_SECONDS = intPreferencesKey("break_duration_seconds")
+        val SOUND_VOLUME = floatPreferencesKey("sound_volume")
+        val SKIP_WHEN_SCREEN_OFF = booleanPreferencesKey("skip_when_screen_off")
+        val COMPLETED_TODAY = intPreferencesKey("completed_today")
+        val STATS_DATE = stringPreferencesKey("stats_date")
 
         fun dayEnabled(dow: DayOfWeek) = booleanPreferencesKey("day_${dow.value}_enabled")
         fun dayStart(dow: DayOfWeek) = intPreferencesKey("day_${dow.value}_start_min")
@@ -104,6 +115,52 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    suspend fun setIntervalMinutes(minutes: Int) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.INTERVAL_MINUTES] = minutes.coerceIn(5, 180)
+        }
+    }
+
+    suspend fun setBreakDurationSeconds(seconds: Int) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.BREAK_DURATION_SECONDS] = seconds.coerceIn(10, 300)
+        }
+    }
+
+    suspend fun setSoundVolume(volume: Float) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.SOUND_VOLUME] = volume.coerceIn(0.05f, 1f)
+        }
+    }
+
+    suspend fun setSkipWhenScreenOff(skip: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.SKIP_WHEN_SCREEN_OFF] = skip
+        }
+    }
+
+    suspend fun incrementCompletedToday() {
+        val today = LocalDate.now().toString()
+        appContext.dataStore.edit { prefs ->
+            val currentDate = prefs[Keys.STATS_DATE]
+            val currentCount = if (currentDate == today) (prefs[Keys.COMPLETED_TODAY] ?: 0) else 0
+            prefs[Keys.STATS_DATE] = today
+            prefs[Keys.COMPLETED_TODAY] = currentCount + 1
+        }
+    }
+
     private fun mapPreferences(prefs: Preferences): AppSettings {
         val defaults = AppSettings.defaultWeekSchedules()
         val schedules = DayOfWeek.entries.associateWith { dow ->
@@ -128,13 +185,29 @@ class SettingsRepository(context: Context) {
             ?.let { runCatching { VibrationOption.valueOf(it) }.getOrNull() }
             ?: VibrationOption.DOUBLE_STANDARD
 
+        val themeMode = prefs[Keys.THEME_MODE]
+            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+            ?: ThemeMode.SYSTEM
+
+        val today = LocalDate.now().toString()
+        val storedDate = prefs[Keys.STATS_DATE] ?: ""
+        val completedToday = if (storedDate == today) (prefs[Keys.COMPLETED_TODAY] ?: 0) else 0
+
         return AppSettings(
             masterEnabled = prefs[Keys.MASTER_ENABLED] ?: true,
             schedules = schedules,
             signalMode = signalMode,
             soundOption = soundOption,
             vibrationOption = vibrationOption,
-            pauseUntilMillis = prefs[Keys.PAUSE_UNTIL_MILLIS]
+            pauseUntilMillis = prefs[Keys.PAUSE_UNTIL_MILLIS],
+            themeMode = themeMode,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            intervalMinutes = (prefs[Keys.INTERVAL_MINUTES] ?: 20).coerceIn(5, 180),
+            breakDurationSeconds = (prefs[Keys.BREAK_DURATION_SECONDS] ?: 20).coerceIn(10, 300),
+            soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.85f).coerceIn(0.05f, 1f),
+            skipWhenScreenOff = prefs[Keys.SKIP_WHEN_SCREEN_OFF] ?: true,
+            completedToday = completedToday,
+            statsDate = today
         )
     }
 }

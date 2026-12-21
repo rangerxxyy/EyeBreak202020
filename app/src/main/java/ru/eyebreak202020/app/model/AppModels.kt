@@ -60,7 +60,18 @@ enum class SignalMode(val title: String, val description: String) {
     VIBRATION_ONLY(
         title = "Только вибрация",
         description = "Звук полностью отключён даже при включённом звуковом профиле телефона"
+    ),
+    NOTIFICATION_ONLY(
+        title = "Только уведомление",
+        description = "Тихий всплывающий баннер без звука и вибрации — удобно на созвонах"
     )
+}
+
+enum class ThemeMode(val title: String) {
+    SYSTEM("Система"),
+    LIGHT("Светлая"),
+    DARK("Тёмная"),
+    AMOLED("AMOLED")
 }
 
 enum class SoundOption(
@@ -87,6 +98,21 @@ enum class SoundOption(
         title = "Двойной сигнал",
         subtitle = "Два чётких коротких импульса",
         rawResId = R.raw.sound_double_ping
+    ),
+    BAMBOO_TAP(
+        title = "Бамбуковый стук",
+        subtitle = "Мягкий тёплый двойной тон",
+        rawResId = R.raw.sound_bamboo_tap
+    ),
+    SOFT_GONG(
+        title = "Тихий гонг",
+        subtitle = "Плавный резонанс поющей чаши",
+        rawResId = R.raw.sound_soft_gong
+    ),
+    WATER_DROP(
+        title = "Капля воды",
+        subtitle = "Лёгкий восходящий отклик",
+        rawResId = R.raw.sound_water_drop
     )
 }
 
@@ -134,12 +160,23 @@ data class AppSettings(
     val signalMode: SignalMode = SignalMode.SOUND_AND_VIBRATION,
     val soundOption: SoundOption = SoundOption.SOFT_BELL,
     val vibrationOption: VibrationOption = VibrationOption.DOUBLE_STANDARD,
-    val pauseUntilMillis: Long? = null
+    val pauseUntilMillis: Long? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    val intervalMinutes: Int = 20,
+    val breakDurationSeconds: Int = 20,
+    val soundVolume: Float = 0.85f,
+    val skipWhenScreenOff: Boolean = true,
+    val completedToday: Int = 0,
+    val statsDate: String = ""
 ) {
     fun isPausedAt(nowMillis: Long): Boolean =
         pauseUntilMillis != null && pauseUntilMillis > nowMillis
 
     companion object {
+        val INTERVAL_PRESETS = listOf(15, 20, 30, 45, 60)
+        val BREAK_PRESETS = listOf(15, 20, 30, 45, 60)
+
         fun defaultWeekSchedules(): Map<DayOfWeek, DaySchedule> = mapOf(
             DayOfWeek.MONDAY to DaySchedule(DayOfWeek.MONDAY, true, 8 * 60, 18 * 60),
             DayOfWeek.TUESDAY to DaySchedule(DayOfWeek.TUESDAY, true, 9 * 60, 17 * 60),

@@ -118,22 +118,36 @@ object SignalPlayer {
      * - SOUND_AND_VIBRATION: выбранный звук + выбранная вибрация;
      * - VIBRATION_ONLY: исключительно вибрация (звук никогда не воспроизводится).
      */
-    fun playConfiguredSignal(context: Context, settings: AppSettings) {
-        triggerVibration(context, settings.vibrationOption)
+    fun playConfiguredSignal(context: Context, settings: AppSettings, onFinished: (() -> Unit)? = null) {
         when (settings.signalMode) {
-            SignalMode.SOUND_AND_VIBRATION -> playSoundResource(context, settings.soundOption)
-            SignalMode.VIBRATION_ONLY -> stopAnySound()
+            SignalMode.SOUND_AND_VIBRATION -> {
+                triggerVibration(context, settings.vibrationOption)
+                playSoundResource(context, settings.soundOption, settings.soundVolume, onFinished)
+            }
+            SignalMode.VIBRATION_ONLY -> {
+                stopAnySound()
+                triggerVibration(context, settings.vibrationOption)
+                onFinished?.invoke()
+            }
+            SignalMode.NOTIFICATION_ONLY -> {
+                stopAnySound()
+                onFinished?.invoke()
+            }
         }
     }
 
-    fun previewSoundOnly(context: Context, soundOption: SoundOption) {
-        playSoundResource(context, soundOption)
+    fun previewSoundOnly(context: Context, soundOption: SoundOption, volume: Float = 0.85f) {
+        playSoundResource(context, soundOption, volume)
     }
 
     fun playCompletionPulse(context: Context, settings: AppSettings) {
-        triggerVibration(context, VibrationOption.SHORT)
-        if (settings.signalMode == SignalMode.SOUND_AND_VIBRATION) {
-            playSoundResource(context, SoundOption.CRYSTAL_DROP)
+        when (settings.signalMode) {
+            SignalMode.SOUND_AND_VIBRATION -> {
+                triggerVibration(context, VibrationOption.SHORT)
+                playSoundResource(context, SoundOption.CRYSTAL_DROP, (settings.soundVolume * 0.7f).coerceIn(0.05f, 1f))
+            }
+            SignalMode.VIBRATION_ONLY -> triggerVibration(context, VibrationOption.SHORT)
+            SignalMode.NOTIFICATION_ONLY -> Unit
         }
     }
 
@@ -149,11 +163,18 @@ object SignalPlayer {
         }
     }
 
-    private fun playSoundResource(context: Context, soundOption: SoundOption) {
+    private fun playSoundResource(
+        context: Context,
+        soundOption: SoundOption,
+        volume: Float = 0.85f,
+        onFinished: (() -> Unit)? = null
+    ) {
         synchronized(playerLock) {
             stopAnySound()
+            val clampedVol = volume.coerceIn(0.05f, 1f)
+            var started = false
             runCatching {
-                val afd = context.resources.openRawResourceFd(soundOption.rawResId) ?: return
+                val afd = context.resources.openRawResourceFd(soundOption.rawResId) ?: return@runCatching
                 val mp = MediaPlayer()
                 mp.setAudioAttributes(
                     AudioAttributes.Builder()
@@ -163,6 +184,7 @@ object SignalPlayer {
                 )
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 afd.close()
+                mp.setVolume(clampedVol, clampedVol)
                 mp.setOnCompletionListener { player ->
                     synchronized(playerLock) {
                         runCatching { player.release() }
@@ -170,6 +192,7 @@ object SignalPlayer {
                             activeMediaPlayer = null
                         }
                     }
+                    onFinished?.invoke()
                 }
                 mp.setOnErrorListener { player, _, _ ->
                     synchronized(playerLock) {
@@ -178,11 +201,16 @@ object SignalPlayer {
                             activeMediaPlayer = null
                         }
                     }
+                    onFinished?.invoke()
                     true
                 }
                 mp.prepare()
                 mp.start()
                 activeMediaPlayer = mp
+                started = true
+            }
+            if (!started) {
+                onFinished?.invoke()
             }
         }
     }

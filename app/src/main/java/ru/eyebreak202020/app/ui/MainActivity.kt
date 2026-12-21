@@ -14,6 +14,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -32,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,10 +71,14 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            EyeBreakTheme {
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
-                var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+            val haptics = LocalHapticFeedback.current
 
+            EyeBreakTheme(
+                themeMode = state.settings.themeMode,
+                dynamicColor = state.settings.dynamicColor
+            ) {
                 val notifPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
                 ) {
@@ -90,13 +103,19 @@ class MainActivity : ComponentActivity() {
                     topBar = {
                         TopAppBar(
                             title = {
-                                Text(
-                                    when (AppTab.entries[selectedTabIndex]) {
-                                        AppTab.HOME -> "20-20-20"
-                                        AppTab.SCHEDULE -> "Расписание по дням"
-                                        AppTab.SIGNALS -> "Настройка сигналов"
-                                    }
-                                )
+                                AnimatedContent(
+                                    targetState = AppTab.entries[selectedTabIndex],
+                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                    label = "topBarTitle"
+                                ) { tab ->
+                                    Text(
+                                        when (tab) {
+                                            AppTab.HOME -> "${state.settings.intervalMinutes}-${state.settings.breakDurationSeconds}"
+                                            AppTab.SCHEDULE -> "Расписание по дням"
+                                            AppTab.SIGNALS -> "Сигналы и поведение"
+                                        }
+                                    )
+                                }
                             }
                         )
                     },
@@ -105,7 +124,12 @@ class MainActivity : ComponentActivity() {
                             AppTab.entries.forEachIndexed { index, tab ->
                                 NavigationBarItem(
                                     selected = selectedTabIndex == index,
-                                    onClick = { selectedTabIndex = index },
+                                    onClick = {
+                                        if (selectedTabIndex != index) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectedTabIndex = index
+                                        }
+                                    },
                                     icon = { Icon(tab.icon, contentDescription = tab.title) },
                                     label = { Text(tab.title) }
                                 )
@@ -113,45 +137,62 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 ) { innerPadding ->
-                    when (AppTab.entries[selectedTabIndex]) {
-                        AppTab.HOME -> HomeScreen(
-                            state = state,
-                            modifier = Modifier.padding(innerPadding),
-                            onToggleMaster = viewModel::setMasterEnabled,
-                            onApplyPause = viewModel::applyPause,
-                            onResumeNow = viewModel::resumeImmediately,
-                            onTestNotification = viewModel::testFullReminderNotificationAndSignal,
-                            onOpenCountdown = viewModel::openCountdown,
-                            onNavigateToSchedule = { selectedTabIndex = AppTab.SCHEDULE.ordinal },
-                            onRequestNotificationPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    openAppNotificationSettings()
-                                }
-                            },
-                            onOpenExactAlarmSettings = ::openExactAlarmSettings
-                        )
+                    AnimatedContent(
+                        targetState = selectedTabIndex,
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { dir * it / 8 }) togetherWith
+                                (fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { -dir * it / 8 })
+                        },
+                        label = "tabTransition"
+                    ) { tabIndex ->
+                        when (AppTab.entries[tabIndex]) {
+                            AppTab.HOME -> HomeScreen(
+                                state = state,
+                                modifier = Modifier.padding(innerPadding),
+                                onToggleMaster = viewModel::setMasterEnabled,
+                                onApplyPause = viewModel::applyPause,
+                                onResumeNow = viewModel::resumeImmediately,
+                                onTestNotification = viewModel::testFullReminderNotificationAndSignal,
+                                onOpenCountdown = viewModel::openCountdown,
+                                onNavigateToSchedule = { selectedTabIndex = AppTab.SCHEDULE.ordinal },
+                                onSelectInterval = viewModel::setIntervalMinutes,
+                                onSelectBreakDuration = viewModel::setBreakDurationSeconds,
+                                onSelectThemeMode = viewModel::setThemeMode,
+                                onToggleDynamicColor = viewModel::setDynamicColor,
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        openAppNotificationSettings()
+                                    }
+                                },
+                                onOpenExactAlarmSettings = ::openExactAlarmSettings
+                            )
 
-                        AppTab.SCHEDULE -> ScheduleScreen(
-                            settings = state.settings,
-                            modifier = Modifier.padding(innerPadding),
-                            onUpdateDay = viewModel::updateDaySchedule
-                        )
+                            AppTab.SCHEDULE -> ScheduleScreen(
+                                settings = state.settings,
+                                modifier = Modifier.padding(innerPadding),
+                                onUpdateDay = viewModel::updateDaySchedule
+                            )
 
-                        AppTab.SIGNALS -> SignalsScreen(
-                            state = state,
-                            modifier = Modifier.padding(innerPadding),
-                            onSelectMode = viewModel::setSignalMode,
-                            onSelectSound = viewModel::setSoundOption,
-                            onPreviewSound = viewModel::previewSound,
-                            onSelectVibration = viewModel::setVibrationOption,
-                            onTestCurrentSettings = viewModel::testCurrentSignalOnly
-                        )
+                            AppTab.SIGNALS -> SignalsScreen(
+                                state = state,
+                                modifier = Modifier.padding(innerPadding),
+                                onSelectMode = viewModel::setSignalMode,
+                                onSelectSound = viewModel::setSoundOption,
+                                onPreviewSound = viewModel::previewSound,
+                                onChangeVolume = viewModel::setSoundVolume,
+                                onToggleSkipWhenScreenOff = viewModel::setSkipWhenScreenOff,
+                                onSelectVibration = viewModel::setVibrationOption,
+                                onTestCurrentSettings = viewModel::testCurrentSignalOnly
+                            )
+                        }
                     }
 
                     if (state.showCountdownSheet) {
                         CountdownDialog(
+                            durationSeconds = state.settings.breakDurationSeconds,
                             onCompleted = viewModel::onCountdownCompleted,
                             onDismiss = viewModel::closeCountdown
                         )

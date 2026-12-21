@@ -7,6 +7,7 @@ import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class SystemEventsReceiver : BroadcastReceiver() {
@@ -25,7 +26,8 @@ class SystemEventsReceiver : BroadcastReceiver() {
 
         val appContext = context.applicationContext
         val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
             try {
                 SignalPlayer.ensureNotificationChannel(appContext)
                 ReminderScheduler.reschedule(appContext)
@@ -33,6 +35,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
                 // Защита на случай раннего системного вызова до готовности хранилища
             } finally {
                 pendingResult.finish()
+                scope.cancel()
             }
         }
     }

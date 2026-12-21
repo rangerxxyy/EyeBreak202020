@@ -96,4 +96,12 @@ class ScheduleCalculatorTest {
         assertNotNull(next)
         assertEquals(ZonedDateTime.of(2026, 10, 26, 8, 20, 0, 0, londonZone), next)
     }
+
+    @Test
+    fun `custom interval calculates next trigger accurately`() {
+        val custom = defaultSettings.copy(intervalMinutes = 30)
+        val now = ZonedDateTime.of(2026, 11, 2, 7, 55, 0, 0, zone).toInstant()
+        val next = ScheduleCalculator.findNextTrigger(custom, now, zone)
+        assertEquals(ZonedDateTime.of(2026, 11, 2, 8, 30, 0, 0, zone), next)
+    }
 }

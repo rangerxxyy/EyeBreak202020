@@ -19,6 +19,7 @@ import ru.eyebreak202020.app.model.AppSettings
 import ru.eyebreak202020.app.model.PausePreset
 import ru.eyebreak202020.app.model.SignalMode
 import ru.eyebreak202020.app.model.SoundOption
+import ru.eyebreak202020.app.model.ThemeMode
 import ru.eyebreak202020.app.model.VibrationOption
 import java.time.DayOfWeek
 import java.time.Instant
@@ -34,6 +35,7 @@ data class MainUiState(
     val nextTrigger: ZonedDateTime? = null,
     val nextTriggerFormatted: String = "—",
     val remainingFormatted: String = "—",
+    val intervalProgress: Float = 0f,
     val pauseUntilFormatted: String? = null,
     val hasNotificationPermission: Boolean = true,
     val canScheduleExactAlarms: Boolean = true,
@@ -86,6 +88,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "—"
         }
 
+        val intervalMillis = settings.intervalMinutes.coerceAtLeast(5).toLong() * 60_000L
+        val progress = if (settings.masterEnabled && nextZdt != null) {
+            val left = (nextZdt.toInstant().toEpochMilli() - nowMillis).coerceAtLeast(0L)
+            (1f - left.toFloat() / intervalMillis.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
         val pauseLabel = settings.pauseUntilMillis
             ?.takeIf { it > nowMillis }
             ?.let { millis ->
@@ -103,6 +113,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             nextTrigger = nextZdt,
             nextTriggerFormatted = nextLabel,
             remainingFormatted = remainingLabel,
+            intervalProgress = progress,
             pauseUntilFormatted = pauseLabel,
             hasNotificationPermission = SignalPlayer.hasNotificationPermission(appContext),
             canScheduleExactAlarms = ReminderScheduler.canScheduleExactAlarms(appContext),
@@ -180,7 +191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSignalMode(mode: SignalMode) {
         viewModelScope.launch {
             repository.setSignalMode(mode)
-            if (mode == SignalMode.VIBRATION_ONLY) {
+            if (mode != SignalMode.SOUND_AND_VIBRATION) {
                 SignalPlayer.stopAnySound()
             }
         }
@@ -199,8 +210,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setSoundVolume(volume: Float) {
+        viewModelScope.launch {
+            repository.setSoundVolume(volume)
+        }
+    }
+
+    fun setSkipWhenScreenOff(skip: Boolean) {
+        viewModelScope.launch {
+            repository.setSkipWhenScreenOff(skip)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            repository.setThemeMode(mode)
+        }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDynamicColor(enabled)
+        }
+    }
+
+    fun setIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            repository.setIntervalMinutes(minutes)
+            ReminderScheduler.reschedule(appContext)
+        }
+    }
+
+    fun setBreakDurationSeconds(seconds: Int) {
+        viewModelScope.launch {
+            repository.setBreakDurationSeconds(seconds)
+        }
+    }
+
     fun previewSound(sound: SoundOption) {
-        SignalPlayer.previewSoundOnly(appContext, sound)
+        SignalPlayer.previewSoundOnly(appContext, sound, uiState.value.settings.soundVolume)
     }
 
     fun testCurrentSignalOnly() {
@@ -223,5 +271,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onCountdownCompleted() {
         SignalPlayer.playCompletionPulse(appContext, uiState.value.settings)
+        viewModelScope.launch {
+            repository.incrementCompletedToday()
+        }
     }
 }
